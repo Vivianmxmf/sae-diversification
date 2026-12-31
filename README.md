@@ -36,8 +36,10 @@ filter keeps assets with at least 252 returns and days with at least 50 observat
 python run.py --prices closes.csv
 ```
 
-The default uses the paper’s selected settings (128 factors, λ = 0.1) and five
-seeds. For smaller panels, add `--factors 32`. Each fold fits on past data.
+The default uses 128 factors, λ = 0.1 and five seeds. For smaller panels, add
+`--factors 32`. Training uses past data with early stopping and the original
+experiment’s 100-epoch cap. Use `--epochs 50` for the limit stated in Section 3.3.
+
 Portfolios assume same-close entry without trading costs. Missing next-day
 scores count as zero and never change the previous day’s holdings.
 

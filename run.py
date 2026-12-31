@@ -69,7 +69,7 @@ def compare(
     }
 
 
-def main() -> None:
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Compare rank-based contrarian portfolios.")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--demo", action="store_true", help="Generate synthetic daily prices.")
@@ -79,7 +79,21 @@ def main() -> None:
     parser.add_argument(
         "--factors", type=int, help="Latent dimension (128 for prices, 16 for demo)."
     )
+    parser.add_argument(
+        "--epochs", type=int, help="Training limit per fit (100 for prices, 10 for demo)."
+    )
     args = parser.parse_args()
+    if args.epochs is None:
+        args.epochs = 10 if args.demo else 100
+    if args.epochs < 1:
+        parser.error("--epochs must be positive.")
+    if args.factors is None:
+        args.factors = 16 if args.demo else 128
+    return args
+
+
+def main() -> None:
+    args = parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     torch.set_num_threads(1)
 
@@ -88,23 +102,24 @@ def main() -> None:
         scores = rank_scores(prices)
         windows = folds(len(scores))
     except (OSError, ValueError) as exc:
-        parser.error(str(exc))
+        raise SystemExit(str(exc)) from exc
 
-    k = args.factors if args.factors is not None else (16 if args.demo else 128)
+    k = args.factors
     limit = min(windows[0][0], scores.shape[1])
     if not 1 <= k <= limit:
-        parser.error(f"Choose --factors between 1 and {limit} for this panel.")
+        raise SystemExit(f"Choose --factors between 1 and {limit} for this panel.")
     seeds = range(42, 43) if args.demo else range(42, 47)
-    epochs = 10 if args.demo else 100
     logging.info(
-        "%s | %d days, %d assets, K=%d, seeds=%s",
+        "%s | %d days, %d assets, K=%d, max epochs=%d, seeds=%s",
         "Synthetic demo" if args.demo else args.prices,
         *scores.shape,
         k,
+        args.epochs,
         ",".join(map(str, seeds)),
     )
     rows = [
-        compare(scores[:start], scores[start:end], k, seeds, epochs) for start, end in windows
+        compare(scores[:start], scores[start:end], k, seeds, args.epochs)
+        for start, end in windows
     ]
     table = pd.DataFrame(rows, index=range(1, len(windows) + 1))
     table.index.name = "Fold"
